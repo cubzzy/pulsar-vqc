@@ -20,13 +20,12 @@ FS1 = SelectKBest(f_classif), written to report_outputs/data/FS1/.
 FS2 = correlation-based selection, written to report_outputs/data/FS2/.
 """
 
-import os
-import numpy as np
-import pandas as pd
-
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.utils import shuffle
+import pandas as pd
+import numpy as np
+import os
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 reports_root = os.path.join(script_dir, "report_outputs")
@@ -43,26 +42,6 @@ COLUMNS = [
     "dm_skewness",
     "class",
 ]
-
-
-def load_local_htru2(path=os.path.join(script_dir, "htru2", "HTRU_2.csv")):
-    """
-    Load local HTRU2 data.
-
-    Works whether the file already has headers or is the original no-header CSV.
-    """
-    df = pd.read_csv(path)
-
-    # If the CSV had no header, pandas interpreted the first data row as headers.
-    # In that case, reload with header=None.
-    if "class" not in df.columns or df.shape[1] != 9:
-        df = pd.read_csv(path, header=None, names=COLUMNS)
-
-    # If it has numeric string headers from a no-header read, normalize them.
-    if "class" not in df.columns and df.shape[1] == 9:
-        df.columns = COLUMNS
-
-    return df
 
 
 def select_features(df, n_features, method):
@@ -103,7 +82,7 @@ def save_files(df, method, target_dir):
     for n_features in range(2, 9):
         selected = select_features(df, n_features, method)
         processed = scale_to_pi(df, selected)
-
+    
         full_path = os.path.join(target_dir, f"f-datacut_{n_features}-features.csv")
         processed.to_csv(full_path, index=False)
 
@@ -127,8 +106,7 @@ def save_files(df, method, target_dir):
 
 
 def main():
-    df = load_local_htru2()
-
+    df = pd.read_csv(os.path.join(script_dir, "htru2", "HTRU_2.csv"), header = None, names = COLUMNS)
     df = shuffle(df, random_state=RANDOM_STATE).reset_index(drop=True)
 
     print("Loaded local HTRU2.")
