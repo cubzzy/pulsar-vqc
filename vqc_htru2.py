@@ -3,11 +3,7 @@ vqc_htru2.py
 
 Runs a Qiskit Variational Quantum Classifier on a preprocessed HTRU2 file.
 
-Expected input, created by prepare_htru2.py:
-    f-datacut_3-features.csv
-
 Run:
-    python prepare_htru2.py
     python vqc_htru2.py
 """
 
@@ -17,9 +13,12 @@ from qiskit_machine_learning.optimizers import COBYLA, SLSQP
 from qiskit_machine_learning.utils import algorithm_globals
 from sklearn.model_selection import train_test_split
 from qiskit_machine_learning.algorithms import VQC
+from sklearn.preprocessing import MinMaxScaler
 from qiskit_aer.primitives import SamplerV2
 from report_maker import make_report
 from qiskit_aer import AerSimulator
+from sklearn.utils import shuffle
+import prepare_htru2 as prep
 from qiskit.circuit.library import (
     zz_feature_map,
     real_amplitudes,
@@ -32,8 +31,7 @@ import os
 
 # ================================================================== 
 # These are the parameters for the output. Change them at your discretion:
-seeds = [1]#,2,3,4,5]  # change this before running to get an independent run for averaging
-cut = 'f'
+seeds = [1,2,3,4,5]
 n_feat = 3
 sample_sizes = [300]
 feature_maps = ["ZZFeatureMap"]
@@ -52,10 +50,9 @@ if optimizer not in ("COBYLA", "SLSQP"):
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 reports_root = os.path.join(script_dir, "report_outputs")
-filename = f"{cut}-datacut_{n_feat}-features"
-data_file = os.path.join(reports_root, "data/", feat_sel, filename + ".csv")
 
-df = pd.read_csv(data_file)
+df = pd.read_csv(os.path.join(script_dir, "htru2", "HTRU_2.csv"), header = None, names = prep.COLUMNS)
+df = shuffle(df, random_state = prep.RANDOM_STATE).reset_index(drop=True)
 
 print(df.head())
 
@@ -63,7 +60,7 @@ print(df.head())
 #===================================================================
 # Further data cut
 
-n_features = df.shape[1] - 1
+n_features = n_feat
 n_qubits = n_features
 
 
@@ -150,6 +147,10 @@ for seed in seeds:
             random_state=seed,
             stratify=y,
         )
+        selected = prep.select_features(df.loc[X_train.index], n_feat, feat_sel)
+        scaler = MinMaxScaler(feature_range=(0,np.pi)).fit(X_train[selected])
+        X_train = pd.DataFrame(scaler.transform(X_train[selected]), columns = selected)
+        X_test = pd.DataFrame(scaler.transform(X_test[selected]), columns = selected)
         for feature_map_name in feature_maps:
             for ansatz_name in ansatz_list:
                 for entanglement in entanglement_options:
@@ -219,6 +220,7 @@ for seed in seeds:
 
                             # Save the trained weights so ionq_inference.py can rebuild this exact model
                             weights_name = f"weights_{feature_map_name}_{ansatz_name}_{entanglement}_seed{seed}_n{n_samples}_{optimizer}.npy"
+                            os.makedirs(reports_root, exist_ok=True)
                             np.save(os.path.join(reports_root, weights_name), model.weights)
 
                             print("\nTesting the model...")
